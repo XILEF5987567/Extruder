@@ -1,0 +1,97 @@
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+#include <LiquidCrystal.h>
+
+// Adresse 0x27 (falls nichts erscheint, 0x3F testen), 16 Zeichen, 2 Zeilen
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+//Heiz-Pins, -Konstanten und -Variablen
+const int thermistor = 0;
+const int heater = 7;
+const int tempSensorPin = A0;
+float tempCels;
+float divisor;
+const float beta = 3950; // NTC3950 Beta-Wert
+const float r0 = 100000; // NTC3950 Widerstand bei 25°C
+const float t0 = 25; // Referenztemperatur 
+const float rSeries = 100000; // Serienwiderstand des Spannungsteilers!!!!!
+int summe = 0;
+
+//Motor-Pins, -Konstanten und -Variablen//Motor-Pins, -Konstanten und -Variablen
+
+const int stepPin = 8;
+const int dirPin = 9;
+const int enablePin = 10;
+const int RPM = 25;
+const int StepsPerRev = 1600;
+const long StepsPerMin = (long)StepsPerRev*(long)RPM;
+const long DelayMicro = 60000000/StepsPerMin;
+unsigned long previousMillis = 0;
+const long interval = 500;
+
+void setup() {
+  lcd.init();
+  lcd.backlight();
+
+  Serial.begin(115200);
+
+  pinMode(heater, OUTPUT);
+  digitalWrite(heater, HIGH);
+
+  pinMode(heater, OUTPUT);
+  pinMode(dirPin, OUTPUT);
+  pinMode(stepPin, OUTPUT);
+  pinMode(enablePin, OUTPUT);
+
+  digitalWrite(heater, HIGH);
+  digitalWrite(enablePin, LOW);
+  digitalWrite(dirPin, LOW);
+  digitalWrite(stepPin, LOW);
+} 
+
+
+void loop() {
+  heaterCode();
+
+  unsigned long currentMillis = millis();
+
+  digitalWrite(stepPin, HIGH);
+  delayMicroseconds(DelayMicro);
+  digitalWrite(stepPin, LOW);
+  delayMicroseconds(DelayMicro);
+  delay(500);
+}
+
+void heaterCode(){
+
+  // Temperatur auslesen und berechnen
+int adcValue = analogRead(tempSensorPin);
+
+for (int i=0; i<1000; i++){
+  float rThermistor = rSeries * (1023.0 / adcValue - 1.0);
+  float temperature = 1.0 / (1.0 / (t0 + 273.15) + log(rThermistor / r0) / beta) - 273.15;
+  summe += temperature;
+  divisor += 1;
+}
+tempCels = (summe/divisor);
+Serial.println(summe/divisor);
+summe = 0;
+divisor = 0;
+
+ if(tempCels<190){
+   digitalWrite(heater, HIGH);
+   Serial.println("Unterer Schwellenwert erreicht!");
+   lcd.setCursor(0, 0);
+   lcd.print(tempCels);
+   lcd.setCursor(0, 1);
+   lcd.print("Grad Celsius");
+}
+ if(tempCels>210){
+  digitalWrite(heater, LOW);
+  Serial.println("Oberer Schwellenwert erreicht!");
+  lcd.setCursor(0, 0);
+  lcd.print(tempCels);
+  lcd.setCursor(0, 1);
+  lcd.print("Grad Celsius");
+}
+}
